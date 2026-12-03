@@ -1,0 +1,16 @@
+{
+  "configurations": [
+    {
+      "name": "Mac",
+      "includePath": [
+        "${workspaceFolder}/src/**",
+        "/opt/homebrew/opt/raylib/include",
+        "/opt/homebrew/opt/glm/include"
+      ],
+      "compilerPath": "/usr/bin/clang++",
+      "cppStandard": "c++20",
+      "intelliSenseMode": "macos-clang-arm64"
+    }
+  ],
+  "version": 4
+}

@@ -6,8 +6,9 @@ SRC_DIR := src
 OBJ_DIR := build/obj
 
 RAYLIB  := $(shell brew --prefix raylib)
+GLM     := $(shell brew --prefix glm)
 
-CXXFLAGS := -std=c++20 -Wall -Wextra -g -MMD -MP -I$(RAYLIB)/include
+CXXFLAGS := -std=c++20 -O2 -Wall -Wextra -g -MMD -MP -I$(RAYLIB)/include -I$(GLM)/include
 LDFLAGS := -L$(RAYLIB)/lib -lraylib \
            -framework OpenGL -framework Cocoa -framework IOKit \
            -framework CoreVideo -framework CoreAudio -framework AudioToolbox
