@@ -2,7 +2,7 @@
 
 const int screenWidth = 1280;
 const int screenHeight = 780;
-const int circleCount = 20000;
+const int circleCount = 5000;
 inline float g = 0.f;
 const float eps = 0.000001;
 const float unitLength = 100;
@@ -12,7 +12,7 @@ const float pixelInScale = 1.0f / unitLength;
 inline float e = 0.98;
 const int stepSubdivisions = 12;
 const int collisionIterations = 3;
-const float cellLength = 0.15f; // metres
+const float cellLength = 0.09f; // metres
 const float wallSnapDistance = 0.02f; // metres: wall penetrations smaller than this snap instead of reflecting
 
 // + 0.5f rounds, so float error in e.g. 12.8 / 0.2 = 63.9999 can't drop a cell

@@ -37,10 +37,12 @@ void collidePair(Object &obj1, Object &obj2, float deltaTime) {
     if (obj1.type == CIRCLE && obj2.type == CIRCLE) {
         Circle &circle1 = (Circle&) obj1;
         Circle &circle2 = (Circle&) obj2;
-        float distance = glm::distance(circle1.position, circle2.position);
-        float offset = distance - circle1.radius - circle2.radius - eps;
+        glm::vec2 distanceVector = circle1.position - circle2.position;
+        float distanceSquared = glm::dot(distanceVector, distanceVector);
 
-        if (offset > 0) return;
+        if (distanceSquared > glm::pow(circle1.radius + circle2.radius + eps, 2)) return;
+        float distance = glm::sqrt(distanceSquared);
+        float offset = distance - circle1.radius - circle2.radius - eps;
 
         glm::vec2 n = distance > eps
             ? (circle2.position - circle1.position) / distance

@@ -4,16 +4,19 @@ SRC_DIR := src
 OBJ_DIR := build/obj
 
 ifeq ($(OS),Windows_NT)
-# raylib's Windows installer puts gcc, make and a prebuilt raylib under C:/raylib.
-# GLM is header-only and fetched into external/ on first build.
+# raylib's Windows installer puts gcc, make and the raylib sources under C:/raylib.
+# Its prebuilt libraylib.a is only -O1, so raylib is rebuilt at -O2 into external/ on first build,
+# as is header-only GLM.
 CXX     := g++
 TARGET  := build/game.exe
 RAYLIB  ?= C:/raylib/raylib/src
 GLM     ?= external/glm
 GLM_HDR := $(GLM)/glm/glm.hpp
+RAYLIB_BUILD := external/raylib
+RAYLIB_LIB   := $(RAYLIB_BUILD)/libraylib.a
 
 INCLUDES := -I$(RAYLIB) -I$(GLM)
-LDFLAGS  := -L$(RAYLIB) -lraylib -lopengl32 -lgdi32 -lwinmm
+LDFLAGS  := -L$(RAYLIB_BUILD) -lraylib -lopengl32 -lgdi32 -lwinmm
 else
 CXX     := clang++
 TARGET  := build/game
@@ -37,7 +40,7 @@ OBJS := $(SRCS:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
 
 all: $(TARGET)
 
-$(TARGET): $(OBJS)
+$(TARGET): $(OBJS) | $(RAYLIB_LIB)
 	@mkdir -p $(dir $@)
 	$(CXX) $^ -o $@ $(LDFLAGS)
 
@@ -48,6 +51,15 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp | $(GLM_HDR)
 ifdef GLM_HDR
 $(GLM_HDR):
 	git clone --depth 1 --branch 1.0.1 https://github.com/g-truc/glm.git $(GLM)
+endif
+
+ifdef RAYLIB_LIB
+$(RAYLIB_LIB):
+	rm -rf $(RAYLIB_BUILD)
+	mkdir -p $(RAYLIB_BUILD)
+	cp -r $(RAYLIB)/. $(RAYLIB_BUILD)
+	rm -f $(RAYLIB_BUILD)/*.o $(RAYLIB_BUILD)/*.a
+	$(MAKE) -C $(RAYLIB_BUILD) PLATFORM=PLATFORM_DESKTOP RAYLIB_SRC_PATH=. RAYLIB_RELEASE_PATH=. CUSTOM_CFLAGS=-O2
 endif
 
 run: $(TARGET)
