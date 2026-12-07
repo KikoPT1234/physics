@@ -28,3 +28,20 @@ bool isLarge(Object &object) {
     }
     else return false;
 }
+
+void build_grid(Grid &grid, const std::vector<Object*> &objects, bool clearLevels) {
+    for (GridCell &cell : grid.cells) {
+        cell.clear();
+    }
+    grid.large.clear();
+    for (Object *object : objects) {
+        int cellIndex = getGridIndexFromViewportPos(object->position);
+        if (clearLevels) object->fixedLevel = 0;
+        if (isLarge(*object)) grid.large.push_back(object);
+        else {
+            GridCell &cell = grid.cells[cellIndex];
+            cell.push_back(object);
+        }
+        object->gridIndex = cellIndex;
+    }
+}

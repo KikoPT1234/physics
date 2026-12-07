@@ -1,3 +1,5 @@
+#include <stack>
+
 #include "objects.h"
 #include "grid.h"
 #include "physics.h"
@@ -39,8 +41,9 @@ void collidePair(Object &obj1, Object &obj2, float deltaTime) {
         Circle &circle2 = (Circle&) obj2;
         glm::vec2 distanceVector = circle1.position - circle2.position;
         float distanceSquared = glm::dot(distanceVector, distanceVector);
+        float maxDistanceSquared = glm::pow(circle1.radius + circle2.radius + eps, 2);
 
-        if (distanceSquared > glm::pow(circle1.radius + circle2.radius + eps, 2)) return;
+        if (distanceSquared > maxDistanceSquared + 0.00001) return;
         float distance = glm::sqrt(distanceSquared);
         float offset = distance - circle1.radius - circle2.radius - eps;
 
@@ -51,13 +54,42 @@ void collidePair(Object &obj1, Object &obj2, float deltaTime) {
         glm::vec2 v2 = circle2.velocity;
 
         glm::vec2 relativeVelocity = v1 - v2;
-        float projection = glm::dot(relativeVelocity, n);
-        
+
+        // Position correction, as distances each ball moves apart along n.
+        // Normally the overlap is split by mass (the lighter ball moves more)
+        float overlap = -offset; // > 0 when overlapping
         float totalMassInv = 1 / (circle1.mass + circle2.mass);
-        
-        circle1.position += -n * -offset * circle2.mass * totalMassInv;
-        circle2.position += n * -offset * circle1.mass * totalMassInv;
-        
+        float circle1Moves = overlap * circle2.mass * totalMassInv;
+        float circle2Moves = overlap * circle1.mass * totalMassInv;
+
+        // Shock propagation: if the lower ball is supported (on the floor, or resting on supported
+        // balls through steep contacts), it counts as heavier the more vertical the contact is,
+        // so the upper ball takes more of the correction. y points down: the lower ball has the larger y
+        bool circle1IsUpper = circle1.position.y < circle2.position.y;
+        Object &upper = circle1IsUpper ? obj1 : obj2;
+        Object &lower = circle1IsUpper ? obj2 : obj1;
+        float verticality = glm::abs(n.y); // 1 = stacked straight on top, 0 = side by side
+
+        if (lower.fixedLevel != 0 && verticality > 0.5f) {
+            // Touching (within the margin) is enough to pass support upwards
+            if (upper.fixedLevel == 0) upper.fixedLevel = lower.fixedLevel + 1;
+
+            // 0 at 60 degrees from vertical, 1 at 30 degrees, smooth in between
+            float w = glm::smoothstep(0.5f, 0.87f, verticality);
+            // References act like pointers here: they alias circle1Moves / circle2Moves
+            float &lowerMoves = circle1IsUpper ? circle2Moves : circle1Moves;
+            float &upperMoves = circle1IsUpper ? circle1Moves : circle2Moves;
+            lowerMoves *= 1 - w;            // w = 1: lower stays put
+            upperMoves = overlap - lowerMoves; // the upper ball takes the rest, so the whole overlap is resolved
+        }
+
+        // Only touching within the margin: support was passed on, nothing to correct
+        if (distanceSquared > maxDistanceSquared) return;
+
+        circle1.position -= n * circle1Moves;
+        circle2.position += n * circle2Moves;
+
+        float projection = glm::dot(relativeVelocity, n);
         if (projection < 0) return;
         // glm::vec2 v1n = n * glm::dot(v1, n);
         // glm::vec2 v2n = -n * glm::dot(v2, -n);
@@ -84,15 +116,6 @@ void collideCell(int x, int y, const Grid &grid, float deltaTime) {
     const GridCell &cell = grid.cells[gridIndex];
     if (cell.size() == 0) return;
 
-    if (x < gridCellsPerRow - 1) {
-        int gridIndexRight = getGridIndexFromGridPos({x + 1, y});
-        const GridCell &right = grid.cells[gridIndexRight];
-        for (Object *obj2 : right) {
-            for (Object *obj1 : cell) {
-                collidePair(*obj1, *obj2, deltaTime);
-            }
-        }
-    }
     if (y < gridCellsPerColumn - 1) {
         int gridIndexBottom = getGridIndexFromGridPos({x, y + 1});
         const GridCell &bottom = grid.cells[gridIndexBottom];
@@ -106,6 +129,15 @@ void collideCell(int x, int y, const Grid &grid, float deltaTime) {
         int gridIndexBottomRight = getGridIndexFromGridPos({x + 1, y + 1});
         const GridCell &bottomRight = grid.cells[gridIndexBottomRight];
         for (Object *obj2 : bottomRight) {
+            for (Object *obj1 : cell) {
+                collidePair(*obj1, *obj2, deltaTime);
+            }
+        }
+    }
+    if (x < gridCellsPerRow - 1) {
+        int gridIndexRight = getGridIndexFromGridPos({x + 1, y});
+        const GridCell &right = grid.cells[gridIndexRight];
+        for (Object *obj2 : right) {
             for (Object *obj1 : cell) {
                 collidePair(*obj1, *obj2, deltaTime);
             }
@@ -132,14 +164,14 @@ void collideCell(int x, int y, const Grid &grid, float deltaTime) {
 }
 
 void collideCells(const Grid &grid, float deltaTime) {
+    // for (int y = gridCellsPerColumn - 1; y >= 0; y--) {
+    //     // left wall
+    //     collideCell(0, y, grid, deltaTime, pin);
+    //     // right wall
+    //     collideCell(gridCellsPerRow - 1, y, grid, deltaTime, pin);
+    // }
     for (int y = gridCellsPerColumn - 1; y >= 0; y--) {
-        // left wall
-        collideCell(0, y, grid, deltaTime);
-        // right wall
-        collideCell(gridCellsPerRow - 1, y, grid, deltaTime);
-    }
-    for (int x = 1; x < gridCellsPerRow - 1; x++) {
-        for (int y = gridCellsPerColumn - 1; y >= 0; y--) {
+        for (int x = 0; x < gridCellsPerRow; x++) {
             collideCell(x, y, grid, deltaTime);
         }
     }
@@ -216,13 +248,15 @@ void collideObjectWithWall(Object &object, float deltaTime, bool pin = false) {
                 else if (circle.velocity.x < -friction)
                     circle.velocity.x += friction;
                 else circle.velocity.x = 0;
-
-                if (pin) circle.fixedLevel = 1;
             }
             else if (circle.velocity.y > 0) {
                 circle.velocity.y *= -e;
             }
+
             circle.position.y = viewportHeight - circle.radius - offset;
+        }
+        if (pin && circle.position.y + circle.radius > viewportHeight - 0.001) {
+            circle.fixedLevel = 1;
         }
 
     }
@@ -259,12 +293,15 @@ void collideWalls(const Grid &grid, float deltaTime) {
     }
 }
 
-void collide(const Grid &grid, const std::vector<Object*> &objects, float deltaTime) {
-    for (int c = 0; c < collisionIterations; c++) {
+void collide(Grid &grid, const std::vector<Object*> &objects, float deltaTime) {
+    for (int c = 0; c < collisionIterations - 1; c++) {
         collideCells(grid, deltaTime);
         collideLarge(grid, deltaTime);
         collideWalls(grid, deltaTime);
+        build_grid(grid, objects, false);
     }
+
+    // std::stack<Object*> stack;
 
     // for (int x = 0; x < gridCellsPerRow; x++) {
     //     int index = getGridIndexFromGridPos({x, gridCellsPerColumn - 1});
@@ -273,6 +310,19 @@ void collide(const Grid &grid, const std::vector<Object*> &objects, float deltaT
 
     //     for (Object *object : cell) {
     //         collideObjectWithWall(*object, deltaTime, true);
+    //         // bool collided = object->fixedLevel == 1;
+
+    //         // if (collided) stack.push(object);
     //     }
     // }
+
+    // for (Object *object : grid.large) {
+    //     collideObjectWithWall(*object, deltaTime, true);
+    // }
+
+    collideCells(grid, deltaTime);
+    collideLarge(grid, deltaTime);
+    collideWalls(grid, deltaTime);
+
+    
 }

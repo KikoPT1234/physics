@@ -10,9 +10,42 @@
 
 class Object;
 
-// Same geometry as raylib's DrawCircle (36 segments, emitted as 18 quads), but with the unit circle
-// computed once instead of 108 sinf/cosf calls per circle, which are slow in the Windows C runtime
+// Circles up to this many pixels in radius are drawn as one textured square; bigger ones as geometry
+const float circleTextureMaxRadius = 64.f;
+
+// A white disc in a 256x256 texture with mipmaps. With trilinear filtering the GPU blends between
+// pre-shrunk copies, so it is only ever scaled down (radius <= 64 px is at least 2x down) and stays sharp
+inline Texture2D getCircleTexture() {
+    static Texture2D texture = [] {
+        const int size = 256;
+        Image image = GenImageColor(size, size, BLANK);
+        ImageDrawCircle(&image, size / 2, size / 2, size / 2 - 1, WHITE);
+        Texture2D t = LoadTextureFromImage(image);
+        UnloadImage(image);
+        GenTextureMipmaps(&t);
+        SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
+        return t;
+    }();
+    return texture;
+}
+
+// Small circles: one quad (4 vertices) textured with the disc and tinted with the colour.
+// Large circles: same geometry as raylib's DrawCircle (36 segments, emitted as 18 quads), but with
+// the unit circle computed once instead of 108 sinf/cosf calls per circle
 inline void drawCircleFast(float x, float y, float radius, Color color) {
+    if (radius <= circleTextureMaxRadius) {
+        rlSetTexture(getCircleTexture().id);
+        rlBegin(RL_QUADS);
+            rlColor4ub(color.r, color.g, color.b, color.a);
+            rlTexCoord2f(0, 0); rlVertex2f(x - radius, y - radius);
+            rlTexCoord2f(0, 1); rlVertex2f(x - radius, y + radius);
+            rlTexCoord2f(1, 1); rlVertex2f(x + radius, y + radius);
+            rlTexCoord2f(1, 0); rlVertex2f(x + radius, y - radius);
+        rlEnd();
+        rlSetTexture(0);
+        return;
+    }
+
     const int segments = 36;
     static const auto unitCircle = [] {
         std::vector<glm::vec2> points(segments + 1);
@@ -82,8 +115,7 @@ class Circle : public Object {
         void draw() {
             float x = position.x * unitLength;
             float y = position.y * unitLength;
-            // DrawCircle took int coordinates, so truncate the same way
-            drawCircleFast((int) x, (int) y, radius * unitLength, color);
+            drawCircleFast(x, y, radius * unitLength, fixedLevel == 0 ? color : BLUE);
 
             if (isObjectSelected && selectedObject == this) {
                 int fontSize = 10;

@@ -51,22 +51,7 @@ void build_objects(std::vector<Object*> &objects) {
     }
 }
 
-void build_grid(Grid &grid, const std::vector<Object*> &objects) {
-    for (GridCell &cell : grid.cells) {
-        cell.clear();
-    }
-    grid.large.clear();
-    for (Object *object : objects) {
-        int cellIndex = getGridIndexFromViewportPos(object->position);
 
-        if (isLarge(*object)) grid.large.push_back(object);
-        else {
-            GridCell &cell = grid.cells[cellIndex];
-            cell.push_back(object);
-        }
-        object->gridIndex = cellIndex;
-    }
-}
 
 // Spring-damper pulling the selected circle towards the mouse, run once per substep.
 // Damping is implicit (solved for the new velocity), so it can't overshoot however big dt gets.
@@ -119,8 +104,10 @@ int main(void) {
     bool pause = false;
     bool big = false;
 
+    float eOgValue = e;
+
     while (!WindowShouldClose()) {
-        float deltaTime = GetFrameTime();
+        float deltaTime = glm::min(GetFrameTime(), 1 / 30.f);
 
         BeginDrawing();
             ClearBackground(RAYWHITE);
@@ -140,7 +127,7 @@ int main(void) {
             }
             if (IsKeyPressed(KEY_RIGHT_SHIFT)) {
                 if (e != 1.f) e = 1.f;
-                else e = 0.98f;
+                else e = eOgValue;
             }
 
             if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
@@ -258,6 +245,7 @@ int main(void) {
                     for (Object* object : objects) {
                         object->tick(deltaTime / stepSubdivisions);
                     }
+
                     build_grid(grid, objects);
                     collide(grid, objects, deltaTime / stepSubdivisions);
                 }
@@ -276,13 +264,19 @@ int main(void) {
 
             std::string kineticEnergyText = "Total energy: " + std::to_string((int) getTotalEnergy(objects)) + " J";
             std::string temperatureText = "Temperature: " + std::to_string((int) getTemperature(objects)) + " K";
+            std::string sizeText = big ? "Inserting big" : "Inserting small";
+
+            DrawRectangle(0, 0, 300, 94, WHITE);
+            DrawRectangle(screenWidth - 150, 0, screenWidth, 44, WHITE);
 
             DrawText(kineticEnergyText.c_str(), 10, 10, 24, BLACK);
             DrawText(temperatureText.c_str(), 10, 35, 24, BLACK);
-            DrawText(big ? "Inserting big" : "Inserting small", 10, 60, 24, BLACK);
+            DrawText(sizeText.c_str(), 10, 60, 24, BLACK);
             if (pause)
                 DrawText("Paused", 10, 85, 24, BLACK);
             // DrawText(std::to_string(viewportHeight - objects[0]->position.y).c_str(), 10, 30, 24, BLACK);
+
+            DrawRectangle(0, 100, 60, 20 + unitLength, WHITE);
 
             DrawLine(10, 110, 10, 110 + unitLength, BLACK);
             DrawText("1 m", 20, 148, 24, BLACK);
